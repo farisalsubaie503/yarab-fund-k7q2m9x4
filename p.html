@@ -133,6 +133,8 @@ details.grp.month + details.grp.month { margin-top:18px; }
 .psum { display:flex; align-items:center; gap:14px; font-weight:700; font-size:1rem; line-height:1.3; }
 .sep.month .psum { font-size:1.1rem; }
 .psum .stack { display:flex; flex-direction:column; align-items:flex-end; }
+.psum .num { white-space:nowrap; } .ln .psum { flex-shrink:0; gap:12px; }
+.ln .psum > .num { min-width:4.3em; text-align:right; } .ln .psum .stack { min-width:6.9em; }   /* النسب تجي عمود واحد */
 @media (max-width:520px) {
   main { padding:0 14px 48px; } .tabs { margin:0 -14px; } .card { padding:18px; border-radius:20px; }
   details.t > summary { padding:14px; gap:10px; } .ico { width:38px; height:38px; }
@@ -162,7 +164,7 @@ details.grp.month + details.grp.month { margin-top:18px; }
     <section class="grid kpis" id="kpis"></section>
     <h2 class="sec" id="s-periods">ملخص الأسبوع والشهر</h2>
     <p class="secsub">ربحك أنت من الصفقات المقفلة في كل فترة.</p>
-    <section class="grid kpis" id="periods"></section>
+    <section class="card lines" id="periods"></section>
     <h2 class="sec" id="s-trades">الصفقات</h2>
     <p class="secsub">مقسّمة بالشهر ثم الأسبوع، وتحتها كل يوم وصفقاته. نتيجة الشهر والأسبوع من ربحك أنت. اضغط على اليوم تشوف الصفقات، ونسبة كل صفقة وربحك أنت منها.</p>
     <div class="trades" id="trades"></div>
@@ -221,20 +223,28 @@ async function openData() {
     // ملخص الأسبوع والشهر + إحصائيات الأداء (من صفقاتك أنت فقط)
     const mineT = D.trades.filter(t => t.in), dayOf = t => t.day || t.date;
     const cnt = n => n === 1 ? 'صفقة واحدة' : n === 2 ? 'صفقتين' : n <= 10 ? n + ' صفقات' : n + ' صفقة';
-    const card = (box, l, v, c, sub) => { const k = el('div', 'card kpi'); const n = num(v, 'v ' + (c || '')); n.style.display = 'block'; k.append(el('p', 'l', l), n);
-      if (sub) { const x = el('p', 's', sub); x.style.marginTop = '2px'; k.append(x); } box.append(k); };
     const PD = x => { const [y, m, d] = x.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }, SD = d => d.toISOString().slice(0, 10);
     const d0 = PD(D.as_of), wk = new Date(d0 - ((d0.getUTCDay() + 6) % 7) * 864e5), pw = new Date(wk - 7 * 864e5);
     const mon = D.as_of.slice(0, 7), pm = SD(new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 1, 1))).slice(0, 7);
     const monthName = m => PD(m + '-01').toLocaleDateString('ar-u-nu-latn', { month: 'long', timeZone: 'UTC' });
     const shortD = x => PD(x).toLocaleDateString('ar-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-    const period = (box, label, f) => { const ts = mineT.filter(t => f(dayOf(t))), v = ts.reduce((x, t) => x + t.mine, 0);
-      card(box, label, ts.length ? sMoney(v) : '—', ts.length ? cls(v) : '', ts.length ? sSar(v) + ' · ' + cnt(ts.length) : 'ما فيه صفقات'); };
+    // نسبة الفترة = نسب أيامك مركّبة. نسبة اليوم = ربحك في اليوم ÷ قيمة محفظتك أول اليوم
+    // (قيمة أول اليوم = الحين − ربحك من اليوم وبعده − إيداعاتك وسحوباتك بعد اليوم)، فالإيداع وسط الشهر ما يكبّر النسبة
+    const dayStart = d => D.wallet - mineT.filter(t => dayOf(t) >= d).reduce((x, t) => x + t.mine, 0) - (D.flows || []).filter(f => f.date > d).reduce((x, f) => x + f.amount, 0);
+    const twr = ts => { const by = new Map(); ts.forEach(t => by.set(dayOf(t), (by.get(dayOf(t)) || 0) + t.mine));
+      let g = 1; by.forEach((v, d) => { const b = dayStart(d); if (b > 0) g *= 1 + v / b; }); return g - 1; };
+    // ملخص الفترات سطور: العنوان وتحته المدة ثم عدد الصفقات، وعلى الطرف الثاني النسبة والدولار فوق الريال (نفس فواصل الصفقات)
+    const rng = (a, b) => a.slice(0, 7) === b.slice(0, 7) ? (a === b ? '' : PD(a).getUTCDate() + ' – ') + shortD(b) : shortD(a) + ' – ' + shortD(b);
+    const period = (box, label, sub, f) => { const ts = mineT.filter(t => f(dayOf(t))), v = ts.reduce((x, t) => x + t.mine, 0);
+      const r = el('div', 'ln'), a = el('div'); a.append(el('p', 'l', label), el('p', 's', sub), el('p', 's', ts.length ? cnt(ts.length) : 'ما فيه صفقات'));
+      if (!ts.length) r.append(a, num('—', 'v'));
+      else { const p = el('div', 'psum ' + cls(v)), stk = el('div', 'stack'); stk.append(num(sMoney(v)), num(sSar(v))); p.append(num(sPct(twr(ts))), stk); r.append(a, p); }
+      box.append(r); };
     const pb = document.getElementById('periods');
-    period(pb, 'هذا الأسبوع (من ' + shortD(SD(wk)) + ')', x => x >= SD(wk) && x <= D.as_of);
-    period(pb, 'الأسبوع الماضي', x => x >= SD(pw) && x < SD(wk));
-    period(pb, 'شهر ' + monthName(mon), x => x.startsWith(mon));
-    period(pb, 'شهر ' + monthName(pm), x => x.startsWith(pm));
+    period(pb, 'هذا الأسبوع', rng(SD(wk), D.as_of), x => x >= SD(wk) && x <= D.as_of);
+    period(pb, 'الأسبوع الماضي', rng(SD(pw), SD(new Date(+pw + 4 * 864e5))), x => x >= SD(pw) && x < SD(wk));
+    period(pb, 'شهر ' + monthName(mon), rng(mon + '-01', D.as_of), x => x.startsWith(mon));
+    period(pb, 'شهر ' + monthName(pm), 'الشهر كامل', x => x.startsWith(pm));
     const st = document.getElementById('stats'), wins = mineT.filter(t => t.mine > 0), losses = mineT.filter(t => t.mine < 0);
     const avg = arr => arr.reduce((x, t) => x + t.pl_pct, 0) / (arr.length || 1);
     const byDay = new Map(); mineT.forEach(t => byDay.set(dayOf(t), (byDay.get(dayOf(t)) || 0) + t.mine));
@@ -300,11 +310,6 @@ async function openData() {
       let f = m0; while (f.getUTCDay() === 0 || f.getUTCDay() === 6) f = addD(f, 1);
       const mo = monOf(d), fr = addD(mo, 4);
       return { key: k.slice(0, 7) + '/' + SD(mo), idx: Math.round((mo - monOf(f)) / 6048e5), from: SD(mo < m0 ? m0 : mo), to: SD(fr > m1 ? m1 : fr) }; };
-    // نسبة الفترة = نسب أيامك مركّبة. نسبة اليوم = ربحك في اليوم ÷ قيمة محفظتك أول اليوم
-    // (قيمة أول اليوم = الحين − ربحك من اليوم وبعده − إيداعاتك وسحوباتك بعد اليوم)، فالإيداع وسط الشهر ما يكبّر النسبة
-    const dayStart = d => D.wallet - mineT.filter(t => dayOf(t) >= d).reduce((x, t) => x + t.mine, 0) - (D.flows || []).filter(f => f.date > d).reduce((x, f) => x + f.amount, 0);
-    const twr = ts => { const by = new Map(); ts.forEach(t => by.set(dayOf(t), (by.get(dayOf(t)) || 0) + t.mine));
-      let g = 1; by.forEach((v, d) => { const b = dayStart(d); if (b > 0) g *= 1 + v / b; }); return g - 1; };
     // مجموعة تنضغط: الشهر يفتح أسابيعه، والأسبوع يفتح أيامه
     const grp = (kind, title, sub, ts, open) => {
       const d = el('details', 'grp ' + kind), s = el('summary', 'sep ' + kind), h = el('div'), r = el('div', 'sepr');
