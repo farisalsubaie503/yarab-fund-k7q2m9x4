@@ -100,6 +100,17 @@ details[open] .chev { transform:rotate(90deg); }
 .scroll { overflow-x:auto; }
 .empty { color:var(--muted); text-align:center; padding:30px; }
 footer { color:var(--muted); font-size:.8rem; text-align:center; margin-top:56px; }
+/* فواصل الشهر والأسبوع: النسبة وعدد الصفقات، وتحتهم الدولار فوق الريال، كلها بنفس الحجم واللون */
+.sep { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px; }
+.sep .st { font-weight:700; } .sep .sr { color:var(--muted); font-size:.85rem; margin-top:1px; }
+.sep.month { margin-top:26px; padding:0 4px 10px; border-bottom:2px solid var(--line); }
+.sep.month:first-child { margin-top:0; }
+.sep.month .st { font-size:1.4rem; letter-spacing:-.01em; }
+.sep.week { margin-top:8px; padding:10px 16px; border:1px solid var(--line); border-radius:16px; }
+.sep.week .st { font-size:1rem; }
+.psum { display:flex; align-items:center; gap:14px; font-weight:700; font-size:1rem; line-height:1.3; }
+.sep.month .psum { font-size:1.1rem; }
+.psum .stack { display:flex; flex-direction:column; align-items:flex-end; }
 @media (max-width:520px) {
   main { padding:0 14px 48px; } .card { padding:18px; border-radius:20px; }
   details.t > summary { padding:14px; gap:10px; } .ico { width:38px; height:38px; }
@@ -127,7 +138,7 @@ footer { color:var(--muted); font-size:.8rem; text-align:center; margin-top:56px
   <div class="card"><div id="chart"></div></div>
 
   <h2 class="sec">الصفقات</h2>
-  <p class="secsub">كل يوم وصفقاته، الأحدث أولاً. اضغط على اليوم تشوف صفقاته، واضغط على الصفقة تشوف الدخول والخروج والمدة وحصة كل مستثمر.</p>
+  <p class="secsub">مقسّمة بالشهر ثم الأسبوع، وتحتها كل يوم وصفقاته، الأحدث أولاً. نسبة الشهر والأسبوع من قيمة الصندوق أول الفترة. اضغط على اليوم تشوف صفقاته، واضغط على الصفقة تشوف الدخول والخروج والمدة وحصة كل مستثمر.</p>
   <div class="chips" id="chips">
     <button data-f="all" aria-pressed="true">الكل</button>
     <button data-f="win" aria-pressed="false">الرابحة</button>
@@ -302,14 +313,44 @@ openData().then(function (D) { window.FUND = D; (function () {
     d.append(det); return d;
   }
   const list = $('trades'), all = F.trades.slice().sort((a, b) => b.no - a.no);
+  // فواصل الشهر والأسبوع
+  const R = F.usd_sar || 3.75, dayKey = t => t.close_date || t.date;
+  const PD = x => { const [y, m, d] = x.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }, SD = d => d.toISOString().slice(0, 10);
+  const addD = (d, n) => new Date(+d + n * 864e5), monOf = d => addD(d, -((d.getUTCDay() + 6) % 7));
+  const monthName = m => PD(m + '-01').toLocaleDateString('ar-u-nu-latn', { month: 'long', timeZone: 'UTC' });
+  const ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
+  const count = n => n === 1 ? 'صفقة واحدة' : n === 2 ? 'صفقتين' : n <= 10 ? n + ' صفقات' : n + ' صفقة';
+  // الأسبوع الأول = الأسبوع اللي فيه أول يوم عمل في الشهر، والمدى مقصوص على أيام الشهر
+  const weekOf = k => { const d = PD(k), m0 = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)), m1 = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+    let f = m0; while (f.getUTCDay() === 0 || f.getUTCDay() === 6) f = addD(f, 1);
+    const mo = monOf(d), fr = addD(mo, 4);
+    return { key: k.slice(0, 7) + '/' + SD(mo), idx: Math.round((mo - monOf(f)) / 6048e5), from: SD(mo < m0 ? m0 : mo), to: SD(fr > m1 ? m1 : fr) }; };
+  // نسبة الفترة = نسب الأيام مركّبة. نسبة اليوم = ربح اليوم ÷ قيمة الصندوق أول اليوم
+  // (قيمة أول اليوم = الحين − ربح الصفقات من اليوم وبعده − الإيداعات والسحوبات بعد اليوم)، فالإيداع وسط الشهر ما يكبّر النسبة
+  const dayStart = d => S.total_wallet - F.trades.filter(t => dayKey(t) >= d).reduce((x, t) => x + t.pl, 0) - (F.flows || []).filter(x => x.date > d).reduce((x, y) => x + y.amount, 0);
+  const twr = ts => { const by = new Map(); ts.forEach(t => by.set(dayKey(t), (by.get(dayKey(t)) || 0) + t.pl));
+    let g = 1; by.forEach((v, d) => { const b = dayStart(d); if (b > 0) g *= 1 + v / b; }); return g - 1; };
+  function sep(kind, title, sub, ts) {
+    const s = el('div', 'sep ' + kind), h = el('div'); h.append(el('p', 'st', title)); if (sub) h.append(el('p', 'sr', sub)); s.append(h);
+    const v = ts.reduce((x, t) => x + t.pl, 0), p = el('div', 'psum ' + cls(v)), stk = el('div', 'stack');
+    p.append(num(sPct(twr(ts))), el('span', '', count(ts.length)));
+    stk.append(num(sMoney(v)), num(sar(v * R))); p.append(stk); s.append(p); return s;
+  }
   function render(f) {
     list.replaceChildren();
     const rows = all.filter(t => f === 'all' || (f === 'win' ? t.pl > 0 : t.pl < 0));
     if (!rows.length) list.append(el('p', 'empty', 'ما فيه صفقات'));
-    // مجمّعة حسب اليوم (يوم الإغلاق)، اضغط اليوم تشوف صفقاته
+    // مجمّعة حسب اليوم (يوم الإغلاق)، وفوقها فاصل الشهر والأسبوع. اضغط اليوم تشوف صفقاته
     const days = new Map();
-    rows.forEach(t => { const k = t.close_date || t.date; if (!days.has(k)) days.set(k, []); days.get(k).push(t); });
-    [...days.keys()].sort().reverse().forEach((k, i) => {
+    rows.forEach(t => { const k = dayKey(t); if (!days.has(k)) days.set(k, []); days.get(k).push(t); });
+    const dk = [...days.keys()].sort().reverse(), inM = new Map(), inW = new Map();
+    dk.forEach(k => { const m = k.slice(0, 7), w = weekOf(k).key; inM.set(m, (inM.get(m) || []).concat(days.get(k))); inW.set(w, (inW.get(w) || []).concat(days.get(k))); });
+    let lastM = '', lastW = '';
+    dk.forEach((k, i) => {
+      const m = k.slice(0, 7), wk = weekOf(k);
+      if (m !== lastM) { lastM = m; lastW = ''; list.append(sep('month', monthName(m) + ' ' + m.slice(0, 4), '', inM.get(m))); }
+      if (wk.key !== lastW) { lastW = wk.key; const a = PD(wk.from).getUTCDate(), b = PD(wk.to).getUTCDate();
+        list.append(sep('week', 'الأسبوع ' + (ORD[wk.idx] || wk.idx + 1), (a === b ? a : a + ' – ' + b) + ' ' + monthName(m), inW.get(wk.key))); }
       const ts = days.get(k), sum = ts.reduce((x, t) => x + t.pl, 0), w = ts.filter(t => t.pl > 0).length;
       const det = el('details', 't'); if (i === 0) det.open = true;
       const sm = el('summary');
