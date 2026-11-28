@@ -88,7 +88,7 @@ details.t > summary::-webkit-details-marker { display:none; }
 .res .amt { font-weight:700; font-size:1.1rem; }
 .res .pc { font-size:.85rem; font-weight:500; }
 .chev { display:inline-block; margin-inline-start:10px; transition:transform .2s; color:var(--muted); font-size:.8rem; }
-details[open] .chev { transform:rotate(90deg); }
+details[open] > summary .chev { transform:rotate(90deg); }
 .detail { padding:4px 20px 20px; display:grid; gap:18px; }
 .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr)); gap:10px; }
 .m { background:var(--card2); border-radius:14px; padding:12px 14px; }
@@ -100,14 +100,18 @@ details[open] .chev { transform:rotate(90deg); }
 .scroll { overflow-x:auto; }
 .empty { color:var(--muted); text-align:center; padding:30px; }
 footer { color:var(--muted); font-size:.8rem; text-align:center; margin-top:56px; }
-/* فواصل الشهر والأسبوع: النسبة وعدد الصفقات، وتحتهم الدولار فوق الريال، كلها بنفس الحجم واللون */
+/* الشهر ← الأسبوع ← اليوم: كل واحد ينضغط ويفتح اللي تحته. فيه النسبة وعدد الصفقات، والدولار فوق الريال، كلها بنفس الحجم واللون */
+details.grp > summary { list-style:none; cursor:pointer; }
+details.grp > summary::-webkit-details-marker { display:none; }
 .sep { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px; }
 .sep .st { font-weight:700; } .sep .sr { color:var(--muted); font-size:.85rem; margin-top:1px; }
-.sep.month { margin-top:26px; padding:0 4px 10px; border-bottom:2px solid var(--line); }
-.sep.month:first-child { margin-top:0; }
+.sepr { display:flex; align-items:center; gap:4px; }
+.sep.month { padding:0 4px 10px; border-bottom:2px solid var(--line); }
 .sep.month .st { font-size:1.4rem; letter-spacing:-.01em; }
-.sep.week { margin-top:8px; padding:10px 16px; border:1px solid var(--line); border-radius:16px; }
+details.grp.month + details.grp.month { margin-top:18px; }
+.sep.week { padding:10px 16px; border:1px solid var(--line); border-radius:16px; }
 .sep.week .st { font-size:1rem; }
+.grpbody { display:grid; gap:10px; margin-top:10px; }
 .psum { display:flex; align-items:center; gap:14px; font-weight:700; font-size:1rem; line-height:1.3; }
 .sep.month .psum { font-size:1.1rem; }
 .psum .stack { display:flex; flex-direction:column; align-items:flex-end; }
@@ -330,11 +334,14 @@ openData().then(function (D) { window.FUND = D; (function () {
   const dayStart = d => S.total_wallet - F.trades.filter(t => dayKey(t) >= d).reduce((x, t) => x + t.pl, 0) - (F.flows || []).filter(x => x.date > d).reduce((x, y) => x + y.amount, 0);
   const twr = ts => { const by = new Map(); ts.forEach(t => by.set(dayKey(t), (by.get(dayKey(t)) || 0) + t.pl));
     let g = 1; by.forEach((v, d) => { const b = dayStart(d); if (b > 0) g *= 1 + v / b; }); return g - 1; };
-  function sep(kind, title, sub, ts) {
-    const s = el('div', 'sep ' + kind), h = el('div'); h.append(el('p', 'st', title)); if (sub) h.append(el('p', 'sr', sub)); s.append(h);
+  // مجموعة تنضغط: الشهر يفتح أسابيعه، والأسبوع يفتح أيامه
+  function grp(kind, title, sub, ts, open) {
+    const d = el('details', 'grp ' + kind), s = el('summary', 'sep ' + kind), h = el('div'), r = el('div', 'sepr');
+    h.append(el('p', 'st', title)); if (sub) h.append(el('p', 'sr', sub));
     const v = ts.reduce((x, t) => x + t.pl, 0), p = el('div', 'psum ' + cls(v)), stk = el('div', 'stack');
     p.append(num(sPct(twr(ts))), el('span', '', count(ts.length)));
-    stk.append(num(sMoney(v)), num(sar(v * R))); p.append(stk); s.append(p); return s;
+    stk.append(num(sMoney(v)), num(sar(v * R))); p.append(stk); r.append(p, el('span', 'chev', '‹')); s.append(h, r);
+    const body = el('div', 'grpbody'); d.append(s, body); if (open) d.open = true; return { d, body };
   }
   function render(f) {
     list.replaceChildren();
@@ -345,12 +352,12 @@ openData().then(function (D) { window.FUND = D; (function () {
     rows.forEach(t => { const k = dayKey(t); if (!days.has(k)) days.set(k, []); days.get(k).push(t); });
     const dk = [...days.keys()].sort().reverse(), inM = new Map(), inW = new Map();
     dk.forEach(k => { const m = k.slice(0, 7), w = weekOf(k).key; inM.set(m, (inM.get(m) || []).concat(days.get(k))); inW.set(w, (inW.get(w) || []).concat(days.get(k))); });
-    let lastM = '', lastW = '';
+    let lastM = '', lastW = '', mBody = list, wBody = list;
     dk.forEach((k, i) => {
       const m = k.slice(0, 7), wk = weekOf(k);
-      if (m !== lastM) { lastM = m; lastW = ''; list.append(sep('month', monthName(m) + ' ' + m.slice(0, 4), '', inM.get(m))); }
+      if (m !== lastM) { lastM = m; lastW = ''; const g = grp('month', monthName(m) + ' ' + m.slice(0, 4), '', inM.get(m), i === 0); list.append(g.d); mBody = g.body; }
       if (wk.key !== lastW) { lastW = wk.key; const a = PD(wk.from).getUTCDate(), b = PD(wk.to).getUTCDate();
-        list.append(sep('week', 'الأسبوع ' + (ORD[wk.idx] || wk.idx + 1), (a === b ? a : a + ' – ' + b) + ' ' + monthName(m), inW.get(wk.key))); }
+        const g = grp('week', 'الأسبوع ' + (ORD[wk.idx] || wk.idx + 1), (a === b ? a : a + ' – ' + b) + ' ' + monthName(m), inW.get(wk.key), i === 0); mBody.append(g.d); wBody = g.body; }
       const ts = days.get(k), sum = ts.reduce((x, t) => x + t.pl, 0), w = ts.filter(t => t.pl > 0).length;
       const det = el('details', 't'); if (i === 0) det.open = true;
       const sm = el('summary');
@@ -361,7 +368,7 @@ openData().then(function (D) { window.FUND = D; (function () {
       r.firstChild.style.display = 'inline-block';
       sm.append(ico, tt, r); det.append(sm);
       const inner = el('div', 'detail'); ts.forEach(t => { const c = tradeCard(t); c.style.background = 'var(--card2)'; c.style.boxShadow = 'none'; inner.append(c); });
-      det.append(inner); list.append(det);
+      det.append(inner); wBody.append(det);
     });
   }
   render('all');
