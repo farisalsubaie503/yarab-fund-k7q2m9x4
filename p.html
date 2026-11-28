@@ -124,11 +124,17 @@ details.grp.month + details.grp.month { margin-top:18px; }
 .sep.week { padding:10px 16px; border:1px solid var(--line); border-radius:16px; }
 .sep.week .st { font-size:1rem; }
 .grpbody { display:grid; gap:10px; margin-top:10px; }
+/* الإحصائيات: سطور بدل بطاقات */
+.card.lines { padding:4px 22px; }
+.ln { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 0; border-top:1px solid var(--line); }
+.ln:first-child { border-top:0; }
+.ln .l { font-weight:600; font-size:.95rem; } .ln .s { color:var(--muted); font-size:.82rem; margin-top:1px; }
+.ln .v { font-weight:700; font-size:1.15rem; white-space:nowrap; }
 .psum { display:flex; align-items:center; gap:14px; font-weight:700; font-size:1rem; line-height:1.3; }
 .sep.month .psum { font-size:1.1rem; }
 .psum .stack { display:flex; flex-direction:column; align-items:flex-end; }
 @media (max-width:520px) {
-  main { padding:0 14px 48px; } .card { padding:18px; border-radius:20px; }
+  main { padding:0 14px 48px; } .tabs { margin:0 -14px; } .card { padding:18px; border-radius:20px; }
   details.t > summary { padding:14px; gap:10px; } .ico { width:38px; height:38px; }
 }
 </style>
@@ -141,8 +147,8 @@ details.grp.month + details.grp.month { margin-top:18px; }
     <nav class="tabs" id="tabs">
       <button data-t="top" class="on">الملخص</button>
       <button data-t="s-periods">الأسبوع والشهر</button>
-      <button data-t="s-stats">الإحصائيات</button>
       <button data-t="s-trades">الصفقات</button>
+      <button data-t="s-stats">الإحصائيات</button>
       <button data-t="s-flows">السجل</button>
     </nav>
     <section class="hero" id="top">
@@ -157,12 +163,12 @@ details.grp.month + details.grp.month { margin-top:18px; }
     <h2 class="sec" id="s-periods">ملخص الأسبوع والشهر</h2>
     <p class="secsub">ربحك أنت من الصفقات المقفلة في كل فترة.</p>
     <section class="grid kpis" id="periods"></section>
-    <h2 class="sec" id="s-stats">إحصائيات الأداء</h2>
-    <p class="secsub">محسوبة من الصفقات اللي دخلت فيها.</p>
-    <section class="grid kpis" id="stats"></section>
     <h2 class="sec" id="s-trades">الصفقات</h2>
     <p class="secsub">مقسّمة بالشهر ثم الأسبوع، وتحتها كل يوم وصفقاته. نتيجة الشهر والأسبوع من ربحك أنت. اضغط على اليوم تشوف الصفقات، ونسبة كل صفقة وربحك أنت منها.</p>
     <div class="trades" id="trades"></div>
+    <h2 class="sec" id="s-stats">إحصائيات الأداء</h2>
+    <p class="secsub">محسوبة من الصفقات اللي دخلت فيها.</p>
+    <section class="card lines" id="stats"></section>
     <h2 class="sec" id="s-flows">سجل الإيداعات والسحوبات</h2>
     <p class="secsub">كل حركة على رأس مالك، الأحدث أولاً.</p>
     <div class="trades" id="flows"></div>
@@ -233,12 +239,14 @@ async function openData() {
     const avg = arr => arr.reduce((x, t) => x + t.pl_pct, 0) / (arr.length || 1);
     const byDay = new Map(); mineT.forEach(t => byDay.set(dayOf(t), (byDay.get(dayOf(t)) || 0) + t.mine));
     const dz = [...byDay.entries()].sort((x, y) => y[1] - x[1]);
-    card(st, 'نسبة الصفقات الرابحة', mineT.length ? Math.round(wins.length / mineT.length * 100) + '%' : '—', '', wins.length + ' رابحة من ' + mineT.length);
-    card(st, 'متوسط الربح', wins.length ? sPct(avg(wins)) : '—', 'pos', 'لكل صفقة رابحة');
-    card(st, 'متوسط الخسارة', losses.length ? sPct(avg(losses)) : '—', 'neg', 'لكل صفقة خاسرة');
-    if (dz.length) card(st, 'أفضل يوم', sMoney(dz[0][1]), cls(dz[0][1]), fmtDate(dz[0][0]) + ' · ' + sSar(dz[0][1]));
-    if (dz.length > 1) { const w = dz[dz.length - 1]; card(st, 'أسوأ يوم', sMoney(w[1]), cls(w[1]), fmtDate(w[0]) + ' · ' + sSar(w[1])); }
-    card(st, 'أيام التداول', String(dz.length), '', dz.filter(x => x[1] > 0).length + ' رابحة · ' + dz.filter(x => x[1] < 0).length + ' خاسرة');
+    // الإحصائيات سطور في بطاقة وحدة: العنوان وتحته التفصيل، والرقم على الطرف الثاني
+    const line = (box, l, v, c, sub) => { const r = el('div', 'ln'), a = el('div'); a.append(el('p', 'l', l)); if (sub) a.append(el('p', 's', sub)); r.append(a, num(v, 'v ' + (c || ''))); box.append(r); };
+    line(st, 'نسبة الصفقات الرابحة', mineT.length ? Math.round(wins.length / mineT.length * 100) + '%' : '—', '', wins.length + ' رابحة من ' + mineT.length);
+    line(st, 'متوسط الربح', wins.length ? sPct(avg(wins)) : '—', 'pos', 'لكل صفقة رابحة');
+    line(st, 'متوسط الخسارة', losses.length ? sPct(avg(losses)) : '—', 'neg', 'لكل صفقة خاسرة');
+    if (dz.length) line(st, 'أفضل يوم', sMoney(dz[0][1]), cls(dz[0][1]), fmtDate(dz[0][0]) + ' · ' + sSar(dz[0][1]));
+    if (dz.length > 1) { const w = dz[dz.length - 1]; line(st, 'أسوأ يوم', sMoney(w[1]), cls(w[1]), fmtDate(w[0]) + ' · ' + sSar(w[1])); }
+    line(st, 'أيام التداول', String(dz.length), '', dz.filter(x => x[1] > 0).length + ' رابحة · ' + dz.filter(x => x[1] < 0).length + ' خاسرة');
 
     // رسم نمو المحفظة: الإيداعات والسحوبات + ربحك من كل صفقة، يوم بيوم
     (() => {
