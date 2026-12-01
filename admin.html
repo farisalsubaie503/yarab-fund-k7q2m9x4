@@ -172,7 +172,7 @@ details.grp.month + details.grp.month { margin-top:18px; }
 openData().then(function (D) { window.FUND = D; (function () {
   const F = window.FUND;
   // الحسابات من base + current + withdrawals
-  const keys = ['faris', 'raed', 'mohammad', 'fahad'].filter(k => F.base[k] != null), capName = { faris: 'Faris', raed: 'Raed', mohammad: 'Mohammad', fahad: 'Fahad' };
+  const keys = ['faris', 'raed', 'mohammad', 'fahad', 'ahmed'].filter(k => F.base[k] != null), capName = { faris: 'Faris', raed: 'Raed', mohammad: 'Mohammad', fahad: 'Fahad', ahmed: 'Ahmed' };
   const totalWallet = keys.reduce((s, k) => s + F.current[k], 0);
   F.investors = keys.map(k => {
     const wd = (F.withdrawals || []).filter(w => w.investor === k).reduce((s, w) => s + w.amount, 0);
@@ -180,7 +180,9 @@ openData().then(function (D) { window.FUND = D; (function () {
     return { investor: capName[k], invested: F.base[k], wallet: F.current[k], withdrawn: wd, pl, pl_pct: pl / F.base[k], pl_sar: pl * (F.usd_sar || 3.75), ownership: F.current[k] / totalWallet };
   });
   const totalInvested = keys.reduce((s, k) => s + F.base[k], 0), totalPl = F.investors.reduce((s, i) => s + i.pl, 0);
-  const S = F.summary = { total_wallet: totalWallet, total_invested: totalInvested, total_pl: totalPl, roi: totalPl / totalInvested, trades: F.trades.length, as_of: F.as_of };
+  // العائد ما يحسب رأس مال اللي دخل بعد آخر تحديث (فلوسه ما اشتغلت للحين)، عشان إيداعه ما ينزّل النسبة
+  const act = keys.filter(k => (F.flows || []).some(f => f.investor === k && f.date <= F.as_of)), actBase = act.reduce((s, k) => s + F.base[k], 0);
+  const S = F.summary = { total_wallet: totalWallet, total_invested: totalInvested, total_pl: totalPl, roi: totalPl / (actBase || totalInvested), trades: F.trades.length, as_of: F.as_of };
   const nf = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const sign = v => v > 0 ? '+' : v < 0 ? '-' : '';
   const money = v => (v < 0 ? '-' : '') + '$' + nf.format(Math.abs(v));
@@ -225,7 +227,7 @@ openData().then(function (D) { window.FUND = D; (function () {
     .forEach(([l, v, c]) => { const k = el('div', 'card kpi'); k.append(el('p', 'l', l), num(v, 'v ' + c)); k.querySelector('.v').style.display = 'block'; kb.append(k); });
 
   // investors
-  const names = { Faris: 'فارس', Raed: 'رائد', Mohammad: 'محمد', Fahad: 'فهد' }, order = ['Faris', 'Raed', 'Mohammad', 'Fahad'];
+  const names = { Faris: 'فارس', Raed: 'رائد', Mohammad: 'محمد', Fahad: 'فهد', Ahmed: 'أحمد' }, order = ['Faris', 'Raed', 'Mohammad', 'Fahad', 'Ahmed'];
   order.map(n => F.investors.find(i => i.investor === n)).filter(Boolean).forEach(i => {
     const c = el('article', 'card inv-card');
     c.append(el('p', 'name', names[i.investor] || i.investor));
@@ -275,7 +277,7 @@ openData().then(function (D) { window.FUND = D; (function () {
   chart(); let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(chart, 120); });
 
   // trades
-  const invKeys = [['faris', 'فارس'], ['raed', 'رائد'], ['mohammad', 'محمد'], ['fahad', 'فهد']];
+  const invKeys = [['faris', 'فارس'], ['raed', 'رائد'], ['mohammad', 'محمد'], ['fahad', 'فهد'], ['ahmed', 'أحمد']];
   function tradeCard(t) {
     const d = el('details', 't');
     const sm = el('summary');
