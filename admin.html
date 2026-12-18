@@ -177,7 +177,9 @@ openData().then(function (D) { window.FUND = D; (function () {
   F.investors = keys.map(k => {
     const wd = (F.withdrawals || []).filter(w => w.investor === k).reduce((s, w) => s + w.amount, 0);
     const pl = F.current[k] + wd - F.base[k];
-    return { investor: capName[k], invested: F.base[k], wallet: F.current[k], withdrawn: wd, pl, pl_pct: pl / F.base[k], pl_sar: pl * (F.usd_sar || 3.75), ownership: F.current[k] / totalWallet };
+    const outs = (F.flows || []).filter(f => f.investor === k && f.amount < 0).sort((a, b) => a.date < b.date ? -1 : 1);
+    const inv = F.base[k] > 0 || !outs.length ? F.base[k] : F.base[k] - outs[outs.length - 1].amount; // سحب كل فلوسه: رأس ماله قبل آخر سحب
+    return { investor: capName[k], invested: inv, wallet: F.current[k], withdrawn: wd, pl, pl_pct: pl / inv, pl_sar: pl * (F.usd_sar || 3.75), ownership: F.current[k] / totalWallet };
   });
   const totalInvested = keys.reduce((s, k) => s + F.base[k], 0), totalPl = F.investors.reduce((s, i) => s + i.pl, 0);
   // العائد ما يحسب رأس مال اللي دخل بعد آخر تحديث (فلوسه ما اشتغلت للحين)، عشان إيداعه ما ينزّل النسبة

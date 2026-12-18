@@ -222,6 +222,7 @@ async function openData() {
       .forEach(([l, v, c, sv]) => { const k = el('div', 'card kpi'); const n = num(v, 'v ' + c); n.style.display = 'block'; k.append(el('p', 'l', l), n); if (sv) { const x = num(sv, 's ' + c); x.style.display = 'block'; k.append(x); } kb.append(k); });
     // ملخص الأسبوع والشهر + إحصائيات الأداء (من صفقاتك أنت فقط)
     const mineT = D.trades.filter(t => t.in), dayOf = t => t.day || t.date;
+    const notIn = ts => ts.some(t => t.date >= D.join) ? 'ما دخلت' : 'قبل دخولك';
     const cnt = n => n === 1 ? 'صفقة واحدة' : n === 2 ? 'صفقتين' : n <= 10 ? n + ' صفقات' : n + ' صفقة';
     const PD = x => { const [y, m, d] = x.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); }, SD = d => d.toISOString().slice(0, 10);
     const d0 = PD(D.as_of), wk = new Date(d0 - ((d0.getUTCDay() + 6) % 7) * 864e5), pw = new Date(wk - 7 * 864e5);
@@ -297,7 +298,7 @@ async function openData() {
       right.firstChild.style.display = 'inline-block'; row.append(left, right); fb.append(row);
     });
     if (fl.length) { const tot = el('div', 'card'); tot.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-radius:20px';
-      const r2 = el('div', 'res'); r2.append(num(money(D.invested), 'amt'), document.createElement('br'), num(sar(D.invested), 'pc'));
+      const r2 = el('div', 'res'); const cap = D.capital != null ? D.capital : D.invested; r2.append(num(money(cap), 'amt'), document.createElement('br'), num(sar(cap), 'pc'));
       tot.append(el('p', 'tk', 'رأس مالك الحالي'), r2); fb.append(tot); }
 
     // الصفقات: فاصل لكل شهر، تحته فاصل لكل أسبوع، تحته الأيام. نتيجة الفاصل من ربحك أنت فقط
@@ -315,7 +316,7 @@ async function openData() {
       const d = el('details', 'grp ' + kind), s = el('summary', 'sep ' + kind), h = el('div'), r = el('div', 'sepr');
       h.append(el('p', 'st', title)); if (sub) h.append(el('p', 'sr', sub));
       const mine = ts.filter(t => t.in);
-      if (!mine.length) r.append(el('span', 'tag', 'قبل دخولك'));
+      if (!mine.length) r.append(el('span', 'tag', notIn(ts)));
       else { const v = mine.reduce((x, t) => x + t.mine, 0), p = el('div', 'psum ' + cls(v)), stk = el('div', 'stack');
         p.append(num(sPct(twr(mine))), el('span', '', count(mine.length))); stk.append(num(sMoney(v)), num(sSar(v))); p.append(stk); r.append(p); }
       r.append(el('span', 'chev', '‹')); s.append(h, r);
@@ -337,7 +338,7 @@ async function openData() {
       const ico = el('div', 'ico ' + (mine.length ? cls(sum) : ''), k.slice(8, 10)); ico.style.direction = 'ltr';
       const tt = el('div', 'tt'); tt.append(el('p', 'tk', fmtDate(k)));
       const tm = el('p', 'tm'); tm.append(el('span', '', count(ts.length)));
-      if (mine.length) { const w = mine.filter(t => t.mine > 0).length; tm.append(el('span', '', w + ' رابحة · ' + (mine.length - w) + ' خاسرة')); } else tm.append(el('span', 'tag', 'قبل دخولك'));
+      if (mine.length) { const w = mine.filter(t => t.mine > 0).length; tm.append(el('span', '', w + ' رابحة · ' + (mine.length - w) + ' خاسرة')); } else tm.append(el('span', 'tag', notIn(ts)));
       tt.append(tm);
       const r = el('div', 'res');
       if (mine.length) { r.append(num(sMoney(sum), 'amt ' + cls(sum)), document.createElement('br'), num(sSar(sum), 'pc ' + cls(sum))); r.firstChild.style.display = 'inline-block'; }
@@ -350,7 +351,7 @@ async function openData() {
         const right = el('div', 'res');
         // الخط الكبير: المبلغ بالدولار والنسبة جنبه، وتحته المبلغ بالريال
         if (t.in) { right.append(num(sMoney(t.mine) + '  ·  ' + sPct(t.pl_pct), 'amt ' + cls(t.mine)), document.createElement('br'), num(sSar(t.mine), 'pc ' + cls(t.mine))); right.firstChild.style.display = 'inline-block'; }
-        else { right.append(num(sPct(t.pl_pct), 'amt ' + cls(t.pl_pct)), document.createElement('br'), el('span', 'tag', 'قبل دخولك')); right.firstChild.style.display = 'inline-block'; row.style.opacity = '.6'; }
+        else { right.append(num(sPct(t.pl_pct), 'amt ' + cls(t.pl_pct)), document.createElement('br'), el('span', 'tag', notIn([t]))); right.firstChild.style.display = 'inline-block'; row.style.opacity = '.6'; }
         row.append(left, right); list.append(row);
       });
       det.append(list); wBody.append(det);
